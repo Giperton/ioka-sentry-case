@@ -106,10 +106,12 @@ dc logs --tail=100 relay taskworker snuba-api clickhouse kafka
 
 **Стабилизация:** временно снизить поток на стороне SDK/входного прокси,
 проверить очередь Kafka и темп обработки, исключить полный диск. Не повышать
-все лимиты одновременно: один процесс может вытеснить базы. В `.env.custom`
-уменьшить `SENTRY_TASKWORKER_CONCURRENCY` (например, 4→2) и перезапустить
-установку по README; это уменьшает параллельное потребление памяти, но может
-увеличить очередь. При постоянной нагрузке добавить RAM/CPU и измерить пики
+все лимиты одновременно: один процесс может вытеснить базы. Если OOM относится
+именно к `taskworker`, уменьшить `SENTRY_TASKWORKER_CONCURRENCY` в `.env.custom`
+и перезапустить установку по README; число выбирать по измеренной нагрузке.
+На проверенной VM уже стоит `2`, поэтому снижение до `1` без подтверждённого OOM
+лишь увеличит очередь. Если убит ClickHouse или Kafka, настройка taskworker
+может не устранить причину. При постоянной нагрузке добавить RAM/CPU и измерить пики
 по компонентам, после чего масштабировать конкретные consumers. Для локальной
 машины уменьшить sampling SDK — способ снизить входной поток, но он уменьшит
 полноту наблюдения. Настроить alert по memory usage, OOM и Kafka lag.
@@ -132,16 +134,21 @@ dc logs --tail=100 clickhouse postgres kafka seaweedfs
 docker volume inspect sentry-clickhouse sentry-postgres sentry-kafka
 DOCKER_ROOT=$(docker info --format '{{.DockerRootDir}}')
 sudo du -xhd1 "$DOCKER_ROOT" 2>/dev/null | sort -h | tail -15
+sudo du -xhd1 /var/lib 2>/dev/null | sort -h | tail -15
 ```
 
-Сверить размер volumes, logs,
-build cache и свободные inode. Не выполнять `docker system prune --volumes`,
-не удалять файлы ClickHouse/PostgreSQL вручную.
+Сверить размер volumes, logs, образов, build cache и свободные inode. На
+проверенной VM Docker 29 хранит около 11 GB слоёв в `/var/lib/containerd`,
+хотя `DockerRootDir=/var/lib/docker` занимает лишь около 168 MB: измерение
+только DockerRootDir пропустит основной расход. Не выполнять
+`docker system prune --volumes` и не удалять вручную файлы ClickHouse,
+PostgreSQL или containerd.
 
 **Действия по очереди:** ограничить новый входящий трафик; сохранить backup на
 другом диске; освободить *проверенный* временный Docker build cache или старые
 неиспользуемые образы (`docker builder prune` после проверки `docker system df`);
-увеличить диск/том, если рост постоянный. Уменьшение
+если объём `RECLAIMABLE` близок к нулю, сразу планировать расширение диска/тома.
+Уменьшение
 `SENTRY_EVENT_RETENTION_DAYS` в `.env.custom` меняет будущую политику хранения,
 но не освобождает место мгновенно. Дождаться/запустить штатную очистку только
 после появления свободного места и оценки потери истории.

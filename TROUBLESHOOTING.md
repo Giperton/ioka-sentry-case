@@ -45,16 +45,29 @@ docker run --rm -v sentry-clickhouse:/source:ro \
 sha256sum "$BACKUP_DIR/clickhouse-before-repair.tgz"
 ```
 
+Снятый выше архив — копия состояния **после инцидента** для анализа. Он может
+содержать то же повреждение и не является годным источником восстановления.
+
 **Восстановление.** Если причина была в диске/памяти, исправить её и повторно
 запустить `dc up -d clickhouse`; затем проверить `dc logs` и health. При
-доказанном повреждении сначала проверить целостность и дату последнего backup.
-Восстановить копию **в новый volume**, не поверх единственной повреждённой:
+доказанном повреждении выбрать проверенный backup, сделанный **до** инцидента,
+сверить его дату, контрольную сумму и результат предыдущего тестового restore.
+Если такого backup или реплики нет, сохранить повреждённый том и разбирать
+восстановление отдельных данных отдельно; автоматически поднимать его копию как
+исправную нельзя. Годный backup восстанавливать **в новый volume**:
 
 ```bash
-docker volume create sentry-clickhouse-recovery
-docker run --rm -v sentry-clickhouse-recovery:/restore \
-  -v "$BACKUP_DIR:/backup:ro" alpine:3.20 \
-  tar -C /restore -xzf /backup/clickhouse-before-repair.tgz
+read -rp 'Абсолютный путь к проверенному архиву ClickHouse ДО инцидента: ' GOOD_BACKUP
+if [[ "$GOOD_BACKUP" != /* || ! -r "$GOOD_BACKUP" ]] ||
+   ! tar -tzf "$GOOD_BACKUP" >/dev/null; then
+  echo 'Нет читаемого исправного архива; восстановление остановлено' >&2
+else
+  export RECOVERY_VOLUME="sentry-clickhouse-recovery-$(date +%Y%m%d%H%M%S)"
+  docker volume create "$RECOVERY_VOLUME" &&
+    docker run --rm -v "$RECOVERY_VOLUME:/restore" \
+      -v "$(dirname "$GOOD_BACKUP"):/backup:ro" alpine:3.20 \
+      tar -C /restore -xzf "/backup/$(basename "$GOOD_BACKUP")"
+fi
 ```
 
 Для переключения тестовой копии создать локальный `recovery.yml` (не коммитить):
@@ -63,11 +76,13 @@ docker run --rm -v sentry-clickhouse-recovery:/restore \
 volumes:
   sentry-clickhouse:
     external: true
-    name: sentry-clickhouse-recovery
+    name: ${RECOVERY_VOLUME:?export RECOVERY_VOLUME first}
 ```
 
-Затем `dc -f docker-compose.yml -f recovery.yml up -d clickhouse` и проверить
-`SELECT 1`, `system.tables` и чтение свежих событий. Команды `DROP`, удаление
+Затем `dc -f docker-compose.yml -f recovery.yml up -d clickhouse` и тем же
+набором `-f` проверить `SELECT 1`, `system.tables`, чтение существующих и приём
+свежих событий. Оценить расхождение ClickHouse с Kafka/PostgreSQL на момент
+backup и возможную потерю событий. Команды `DROP`, удаление
 `detached/` или `force_restore_data` без установленной причины могут потерять
 данные и в универсальный runbook не включены. RPO равен возрасту годного backup;
 у одиночного локального ClickHouse нет реплики, из которой можно автоматически

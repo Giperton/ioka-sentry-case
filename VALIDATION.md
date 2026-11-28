@@ -1,4 +1,4 @@
-# Протокол проверки · 28.11.2026
+# Протокол проверки · 28–29.11.2026
 
 ## Статические проверки и CI/CD
 
@@ -10,7 +10,7 @@
 | `actionlint` v1.7.7 с `.github/actionlint.yaml` | Ошибок нет |
 | `docker compose ... config --quiet` и `scripts/check_compose.py` | Контракт сервисов, Replay и loopback прошёл |
 | Trivy v0.74.0, сканирование репозитория | 0 находок уровня HIGH/CRITICAL при локальном прогоне |
-| GitHub Actions `test`, `validate`, `security`, `deploy` | Владелец сообщил об успешном ручном запуске всех стадий; runtime деплоя отдельно проверен по SSH. Логи CI в рамках этой проверки не выгружались |
+| GitHub Actions `test`, `validate`, `security`, `deploy` | Ручной запуск `#2` завершился успешно всеми четырьмя jobs ([deploy job](https://github.com/Giperton/ioka-sentry-case/actions/runs/46133849377/job/140944944712)). Последний push `c935bcd`: `test`, `validate`, `security` успешны, `deploy` пропущен по условию workflow. Логи отдельных шагов не выгружались; runtime отдельно проверен по SSH |
 
 ## Runtime на выделенной VM
 

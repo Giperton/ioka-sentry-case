@@ -1,9 +1,12 @@
 # Troubleshooting: Sentry self-hosted 26.11.0 / Docker Compose
 
-Рабочий каталог: `.state/self-hosted`. Во всех примерах выполняйте команды из него:
+Рабочий каталог: `${SENTRY_STATE_DIR:-.state}/self-hosted`. На выделенной VM этого
+кейса перед диагностикой выполните `export SENTRY_STATE_DIR=/srv/ioka-sentry-case`;
+при локальном запуске из корня репозитория переменную можно не задавать. Во всех
+примерах выполняйте команды из этого каталога:
 
 ```bash
-cd .state/self-hosted
+cd "${SENTRY_STATE_DIR:-.state}/self-hosted"
 dc() { docker compose --env-file .env --env-file .env.custom "$@"; }
 dc ps -a
 ```

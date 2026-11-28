@@ -1,0 +1,7 @@
+.state/
+.upstream/
+.env
+.env.custom
+*.log
+__pycache__/
+*.pyc

@@ -1,0 +1,92 @@
+name: Sentry infrastructure
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sentry-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Shell syntax
+        run: bash -n scripts/*.sh
+      - name: Configuration tests
+        run: python3 -m unittest discover -s tests -v
+
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Fetch pinned upstream
+        run: ./scripts/fetch_upstream.sh
+      - name: Generate temporary validation configuration
+        run: python3 scripts/configure.py
+      - name: Validate Compose and deployment contract
+        run: |
+          cd .state/self-hosted
+          docker compose --env-file .env --env-file .env.custom config --quiet
+          docker compose --env-file .env --env-file .env.custom config --format json | python3 ../../scripts/check_compose.py
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Scan repository for secrets and misconfigurations
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret,misconfig
+          skip-dirs: .state,.upstream
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          version: v0.74.0
+      - name: Scan pinned Sentry image for critical vulnerabilities
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/getsentry/sentry:26.11.0
+          scanners: vuln
+          ignore-unfixed: 'true'
+          severity: CRITICAL
+          exit-code: '1'
+          version: v0.74.0
+        env:
+          TRIVY_IMAGE_SRC: remote
+      - name: Scan pinned ClickHouse base image for critical vulnerabilities
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: image
+          image-ref: clickhouse/clickhouse-server:26.8.36.3@sha256:d426d2f612e1e189c90f9a3f8dcd85a03c6851273833817a296bb327e63aa7a7
+          scanners: vuln
+          ignore-unfixed: 'true'
+          severity: CRITICAL
+          exit-code: '1'
+          version: v0.74.0
+        env:
+          TRIVY_IMAGE_SRC: remote
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [test, validate, security]
+    runs-on: [self-hosted, linux, sentry-local]
+    environment: local-sentry
+    timeout-minutes: 90
+    concurrency:
+      group: sentry-local-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install or update pinned Sentry on a dedicated local runner
+        env:
+          SENTRY_STATE_DIR: ${{ vars.SENTRY_STATE_DIR }}
+        run: |
+          test -n "$SENTRY_STATE_DIR"
+          case "$SENTRY_STATE_DIR" in /*) ;; *) echo 'SENTRY_STATE_DIR must be absolute' >&2; exit 1;; esac
+          ./scripts/deploy.sh

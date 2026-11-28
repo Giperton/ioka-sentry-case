@@ -1,0 +1,3 @@
+repository=https://github.com/getsentry/self-hosted.git
+tag=26.11.0
+commit=ed4000de385bcd8393f588b28bd320d512b2f165

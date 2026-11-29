@@ -1,0 +1,19 @@
+
+clickhouse
+start 1: exit=1, checksum mismatch
+start 2: exit=1, checksum mismatch
+start 3: exit=1, checksum mismatch
+recovery: exit=0, event 42 readable, original preserved
+
+memory
+160 MiB request: exit=42, MemoryError under a 96 MiB process limit
+independent SIGKILL drill: shell exit=137; OOM attribution is not established
+recovery: 32 MiB request succeeded under the same limit
+
+disk
+write: ENOSPC on isolated 8 MiB tmpfs
+recovery: filler removed, new write and read succeeded
+
+replay
+ingest demo-1: HTTP 202; segment demo-1: HTTP 503
+recovery: new and old segments HTTP 200; click and error in new segment

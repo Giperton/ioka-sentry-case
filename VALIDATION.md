@@ -10,7 +10,8 @@
 | `actionlint` v1.7.7 с `.github/actionlint.yaml` | Ошибок нет |
 | `docker compose ... config --quiet` и `scripts/check_compose.py` | Контракт сервисов, Replay и loopback прошёл |
 | Trivy v0.74.0, сканирование репозитория | 0 находок уровня HIGH/CRITICAL при локальном прогоне |
-| GitHub Actions `test`, `validate`, `security`, `deploy` | Ручной запуск `#2` завершился успешно всеми четырьмя jobs ([deploy job](https://github.com/Giperton/ioka-sentry-case/actions/runs/46133849377/job/140944944712)). Последний push `c935bcd`: `test`, `validate`, `security` успешны, `deploy` пропущен по условию workflow. Логи отдельных шагов не выгружались; runtime отдельно проверен по SSH |
+| GitHub Actions `test`, `validate`, `security`, `deploy` | Ручной запуск `#2` завершился успешно всеми четырьмя jobs ([deploy job](https://github.com/Giperton/ioka-sentry-case/actions/runs/46133849377/job/140944944712)). Запуск после push `c935bcd`: `test`, `validate`, `security` успешны, `deploy` пропущен по условию workflow. Логи отдельных шагов не выгружались; runtime отдельно проверен по SSH |
+| Изолированные тренировки инцидентов | Четыре сценария `incident-lab.py` прошли локально; вывод сохранён в `incident-lab-results.txt` |
 
 ## Runtime на выделенной VM
 
@@ -63,6 +64,8 @@ CPU не поддерживает AVX2; preflight корректно остан�
 
 - Восстановление после повреждения ClickHouse, OOM и заполнения диска описано в
   `TROUBLESHOOTING.md`, но инциденты и restore на этой VM не моделировались.
+- Тренировки из `INCIDENT-LAB.md` используют учебные файлы, процессы, tmpfs и
+  HTTP-сервис; они не проверяют восстановление реальных компонентов Sentry.
 - Длительная нагрузка, устойчивость после перезагрузки VM и доставка SMTP-писем
   не проверялись.
 - В `Settings → Warnings` осталось предупреждение: `Sentry SDK not initialized:
